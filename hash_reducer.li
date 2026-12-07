@@ -1,0 +1,56 @@
+Header
+  - name := Hash_reducer
+/*
+  Active object that combines partial hashes from Hash_workers and prints GB/s.
+*/
+  - include := `
+#include <stdio.h>
+#include <stdint.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+`;
+
+Inherit
+  - parent_clone:Clone := Clone
+
+Private
+
+  + remaining:Int
+  + total_bytes:Int
+  + combined_hash:Uint64
+  + t_start:Real64
+
+Public
+
+  - new:Self <- clone
+
+  - init (workers, sz:Int) start ts:Real64 <-
+  ( remaining := workers
+    total_bytes := sz
+    combined_hash := `0xCBF29CE484222325ULL`:(Uint64)
+    t_start := ts
+  )
+
+  - done h:Uint64 <-
+  ( + ts:Real64
+    + tb:Int
+    + ch:Uint64
+    remaining := remaining - 1
+    combined_hash := combined_hash ^ h
+    if (remaining = 0) then {
+      ts := t_start
+      tb := total_bytes
+      ch := combined_hash
+      `
+      LARGE_INTEGER freq, now;
+      QueryPerformanceFrequency(&freq);
+      QueryPerformanceCounter(&now);
+      double dt = ((double)now.QuadPart / (double)freq.QuadPart) - @ts;
+      double gb_s = ((double)@tb / (1024.0 * 1024.0 * 1024.0)) / dt;
+      printf("lhash (LisaacOmega -cop, 8 workers): %llu bytes -> %016llx in %.2f ms (%.2f GB/s)\n",
+             (unsigned long long)@tb, (unsigned long long)@ch, dt * 1000.0, gb_s);
+      `
+    }
+  )
